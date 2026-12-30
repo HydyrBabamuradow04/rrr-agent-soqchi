@@ -1,0 +1,70 @@
+name: Soqchi
+run-name: ${{ inputs.zanjir && 'Navbatdagi tekshiruv' || inputs.sinov && 'Sinov' || 'Tekshiruv' }}
+on:
+  workflow_dispatch:
+    inputs:
+      sinov:
+        description: Server to'xtaganini sinab ko'rish
+        type: boolean
+        default: false
+      zanjir:
+        description: Taymer bilan (buni soqchining o'zi ishlatadi)
+        type: boolean
+        default: false
+  schedule:
+    - cron: '11,41 * * * *'
+  push:
+    branches: [main]
+    paths: [tekshir.sh, .github/workflows/soqchi.yml]
+permissions:
+  actions: write
+  contents: write
+  issues: write
+jobs:
+  tekshiruv:
+    name: Server ishlayaptimi
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: ${{ inputs.zanjir && 'taymer' || 'darhol' }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Keyingi tekshiruvni qo'yish
+        env:
+          ZANJIR: ${{ inputs.zanjir }}
+        run: |
+          kutayotgan=$(gh run list --workflow soqchi.yml --status waiting --limit 5 --json databaseId --jq length)
+          echo "Taymerda turgan: $kutayotgan"
+          # taymer o'chib qolsa zanjir to'xtovsiz aylanmasin
+          if [ "$ZANJIR" = "true" ]; then
+            boshi=$(gh run view "$GITHUB_RUN_ID" --json createdAt --jq '.createdAt | fromdate'); [ $(( $(date +%s) - boshi )) -ge 1200 ] || { echo "::warning::Taymer ishlamadi, zanjir to'xtatildi"; exit 0; }
+          fi
+          [ "$kutayotgan" -gt 0 ] || gh workflow run soqchi.yml --ref main -f zanjir=true
+      - uses: actions/checkout@v5
+      - id: t
+        env:
+          SINOV: ${{ inputs.sinov }}
+        run: bash tekshir.sh
+      - name: Holatni saqlash
+        run: |
+          git diff --quiet holat.json && exit 0
+          git config user.name soqchi; git config user.email soqchi@users.noreply.github.com
+          git add holat.json; git commit -qm "Holat: $(jq -r .holat holat.json)"
+          for i in 1 2 3 4 5; do git pull --rebase -q && git push -q && exit 0; sleep $((i * 3)); done; exit 1
+      - name: Egasiga xabar
+        if: always() && steps.t.outputs.hodisa != '' && steps.t.outputs.hodisa != 'yoq'
+        env:
+          HODISA: ${{ steps.t.outputs.hodisa }}
+          KOD: ${{ steps.t.outputs.kod }}
+          SINOV: ${{ inputs.sinov }}
+          EGA: ${{ github.repository_owner }}
+        run: |
+          ochiq=$(gh issue list --state open --search "RRR Agent serveri in:title" --json number --jq '.[0].number // empty')
+          s=""; [ "$SINOV" = "true" ] && s="SINOV: "
+          matn="@$EGA ${s}RRR Agent serveri javob bermayapti (HTTP $KOD). SL va TP tekshirilmayotgan bo'lishi mumkin. Tekshiring: https://supabase.com/dashboard"
+          case $HODISA in
+            toxtadi) if [ -n "$ochiq" ]; then gh issue comment "$ochiq" --body "$matn"; else gh issue create --title "${s}RRR Agent serveri to'xtadi" --body "$matn" --assignee "$EGA"; fi;;
+            davom) [ -n "$ochiq" ] && gh issue comment "$ochiq" --body "$matn Hali ham to'xtagan." || gh issue create --title "RRR Agent serveri to'xtagan" --body "$matn" --assignee "$EGA";;
+            tuzaldi) [ -n "$ochiq" ] && gh issue close "$ochiq" --comment "@$EGA Server yana ishlayapti." || true;;
+          esac
