@@ -42,6 +42,8 @@ jobs:
           fi
           [ "$kutayotgan" -gt 0 ] || gh workflow run soqchi.yml --ref main -f zanjir=true
       - uses: actions/checkout@v5
+        with:
+          ref: main   # taymerda turgan yurish eski nusxani emas, hozirgi holatni oladi
       - id: t
         env:
           SINOV: ${{ inputs.sinov }}
@@ -51,7 +53,7 @@ jobs:
           git diff --quiet holat.json && exit 0
           git config user.name soqchi; git config user.email soqchi@users.noreply.github.com
           git add holat.json; git commit -qm "Holat: $(jq -r .holat holat.json)"
-          for i in 1 2 3 4 5; do git pull --rebase -q && git push -q && exit 0; sleep $((i * 3)); done; exit 1
+          for i in 1 2 3 4 5; do git pull --rebase -X theirs -q && git push -q && exit 0; sleep $((i * 3)); done; exit 1
       - name: Egasiga xabar
         if: always() && steps.t.outputs.hodisa != '' && steps.t.outputs.hodisa != 'yoq'
         env:
