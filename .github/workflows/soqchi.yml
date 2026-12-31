@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: '11,41 * * * *'
+    - cron: '4,14,24,34,44,54 * * * *'
   push:
     branches: [main]
     paths: [tekshir.sh, .github/workflows/soqchi.yml]
@@ -38,7 +38,7 @@ jobs:
           echo "Taymerda turgan: $kutayotgan"
           # taymer o'chib qolsa zanjir to'xtovsiz aylanmasin
           if [ "$ZANJIR" = "true" ]; then
-            boshi=$(gh run view "$GITHUB_RUN_ID" --json createdAt --jq '.createdAt | fromdate'); [ $(( $(date +%s) - boshi )) -ge 1200 ] || { echo "::warning::Taymer ishlamadi, zanjir to'xtatildi"; exit 0; }
+            boshi=$(gh run view "$GITHUB_RUN_ID" --json createdAt --jq '.createdAt | fromdate'); [ $(( $(date +%s) - boshi )) -ge 420 ] || { echo "::warning::Taymer ishlamadi, zanjir to'xtatildi"; exit 0; }
           fi
           [ "$kutayotgan" -gt 0 ] || gh workflow run soqchi.yml --ref main -f zanjir=true
       - uses: actions/checkout@v5
